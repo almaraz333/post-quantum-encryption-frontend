@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useCopyToClipboard, useDecrypt, useLoadWASM, useEncrypt } from '~/hooks';
 
 declare global {
   interface Window {
@@ -9,256 +9,203 @@ declare global {
 }
 
 export function Welcome() {
-  const [isMounted, setIsMounted] = useState(false);
-  const [wasmReady, setWasmReady] = useState(false);
 
-  // File management
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [encryptedBlob, setEncryptedBlob] = useState<Uint8Array | null>(null);
-  const [privateKey, setPrivateKey] = useState<string>("");
+  const { isMounted, wasmReady } = useLoadWASM()
+  const { copied, copyToClipboard } = useCopyToClipboard()
+  const { fileDecrypt, decryptFile, decryptPqcAlgo, decryptPrivateKey, decryptSymAlgo, setDecryptFile, setDecryptPqcAlgo, setDecryptPrivateKey, setDecryptSymAlgo } = useDecrypt(wasmReady)
+  const { encrypt, encryptPqcAlgo, encryptSymAlgo, encryptPrivateKey, selectedFile, setEncryptPqcAlgo, setEncryptSymAlgo, setSelectedFile } = useEncrypt(wasmReady)
 
-  // Encryption settings
-  const [encryptSymAlgo, setEncryptSymAlgo] = useState("ChaCha20");
-  const [encryptPqcAlgo, setEncryptPqcAlgo] = useState("ML-KEM-768");
 
-  // Decryption settings
-  const [decryptSymAlgo, setDecryptSymAlgo] = useState("ChaCha20");
-  const [decryptPqcAlgo, setDecryptPqcAlgo] = useState("ML-KEM-768");
 
-  useEffect(() => {
-    setIsMounted(true);
-
-    const loadWasm = async () => {
-      try {
-        const go = new window.Go();
-        const result = await WebAssembly.instantiateStreaming(
-          fetch("/main.wasm"),
-          go.importObject
-        );
-        go.run(result.instance);
-        setWasmReady(true);
-      } catch (err) {
-        console.error("WASM Load Error:", err);
-      }
-    };
-
-    loadWasm();
-  }, []);
-
-  const handleEncrypt = async () => {
-    if (!selectedFile || !wasmReady) return;
-
-    const arrayBuffer = await selectedFile.arrayBuffer();
-    const fileData = new Uint8Array(arrayBuffer);
-
-    const config = {
-      symmetricAlgo: encryptSymAlgo,
-      quantumAlgo: encryptPqcAlgo,
-    };
-
-    const result = window.EncryptFile(config, fileData);
-
-    if (result.error) {
-      alert("Encryption failed: " + result.error);
-      return;
-    }
-
-    setPrivateKey(result.privateKey);
-    setEncryptedBlob(result.data);
-
-    // Auto-set decrypt dropdowns to match
-    setDecryptSymAlgo(encryptSymAlgo);
-    setDecryptPqcAlgo(encryptPqcAlgo);
-
-    downloadFile(result.data, selectedFile.name + ".encrypted");
-  };
-
-  const handleDecrypt = async () => {
-    if (!encryptedBlob || !privateKey || !wasmReady) return;
-
-    const config = {
-      symmetricAlgo: decryptSymAlgo,
-      quantumAlgo: decryptPqcAlgo,
-      privateKey: privateKey,
-    };
-
-    const result = window.DecryptFile(config, encryptedBlob);
-
-    if (result.error) {
-      alert("Decryption failed: " + result.error);
-      return;
-    }
-
-    downloadFile(result.data, "decrypted-" + selectedFile?.name);
-  };
-
-  const downloadFile = (data: Uint8Array, filename: string) => {
-    const buffer = new Uint8Array(data)
-    const blob = new Blob([buffer], { type: "application/octet-stream" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
 
   if (!isMounted) {
-    return <div>Loading...</div>;
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-dark-bg to-dark-bg-secondary flex items-center justify-center text-neon-green font-mono">
+        <div className="text-center">
+          <div className="text-5xl mb-5">⏳</div>
+          <div className="text-xl tracking-widest">INITIALIZING...</div>
+        </div>
+      </div>
+    );
   }
 
   return (
-    <div style={{ padding: "40px", fontFamily: "sans-serif", maxWidth: "700px", margin: "0 auto" }}>
-      <h1>🔐 Quantum File Vault</h1>
-      <p>Encrypt files with Post-Quantum Cryptography (ML-KEM + AES/ChaCha20)</p>
-
-      {/* ========================================== */}
-      {/* ENCRYPTION SECTION */}
-      {/* ========================================== */}
-      <div style={{ border: "2px solid #4CAF50", padding: "20px", borderRadius: "8px", marginBottom: "30px" }}>
-        <h2>🔒 Encrypt</h2>
-
-        <label>
-          <strong>File:</strong><br />
-          <input
-            type="file"
-            onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
-            disabled={!wasmReady}
-            style={{ marginTop: "5px" }}
-          />
-        </label>
-
-        <br /><br />
-
-        <label>
-          <strong>Symmetric Algorithm:</strong><br />
-          <select
-            value={encryptSymAlgo}
-            onChange={(e) => setEncryptSymAlgo(e.target.value)}
-            style={{ padding: "5px", marginTop: "5px" }}
-          >
-            <option value="ChaCha20">ChaCha20-Poly1305</option>
-            <option value="AES-GCM">AES-256-GCM</option>
-          </select>
-        </label>
-
-        <br /><br />
-
-        <label>
-          <strong>Post-Quantum Algorithm:</strong><br />
-          <select
-            value={encryptPqcAlgo}
-            onChange={(e) => setEncryptPqcAlgo(e.target.value)}
-            style={{ padding: "5px", marginTop: "5px" }}
-          >
-            <option value="ML-KEM-768">ML-KEM-768 (Standard Security)</option>
-            <option value="ML-KEM-1024">ML-KEM-1024 (High Security)</option>
-          </select>
-        </label>
-
-        <br /><br />
-
-        <button
-          onClick={handleEncrypt}
-          disabled={!selectedFile || !wasmReady}
-          style={{
-            padding: "10px 20px",
-            fontSize: "16px",
-            backgroundColor: "#4CAF50",
-            color: "white",
-            border: "none",
-            borderRadius: "5px",
-            cursor: selectedFile && wasmReady ? "pointer" : "not-allowed"
-          }}
-        >
-          {wasmReady ? "🔒 Encrypt File" : "⏳ Loading WASM..."}
-        </button>
-
-        {privateKey && (
-          <div style={{ marginTop: "20px", padding: "15px", background: "#ffe0e0", borderRadius: "5px" }}>
-            <strong>⚠️ SAVE THIS PRIVATE KEY:</strong>
-            <pre style={{ fontSize: "10px", wordBreak: "break-all", background: "#fff", padding: "10px", borderRadius: "3px" }}>
-              {privateKey}
-            </pre>
-            <button
-              onClick={() => navigator.clipboard.writeText(privateKey)}
-              style={{ padding: "5px 10px", cursor: "pointer" }}
-            >
-              📋 Copy to Clipboard
-            </button>
+    <div className="min-h-screen bg-gradient-to-br from-dark-bg to-dark-bg-secondary py-10 px-5 font-mono text-gray-200">
+      <div className="max-w-4xl mx-auto">
+        {/* Header */}
+        <div className="text-center mb-12 border-b-2 border-neon-green pb-8">
+          <h1 className="text-5xl font-bold bg-gradient-to-r from-neon-green to-neon-cyan bg-clip-text text-transparent mb-3 tracking-wider">
+            QUANTUM VAULT
+          </h1>
+          <p className="text-gray-500 text-sm tracking-widest uppercase">
+            Post-Quantum Cryptographic File System
+          </p>
+          <div className={`mt-4 inline-block px-5 py-2 rounded-full text-xs tracking-wide border ${wasmReady
+            ? 'bg-neon-green/10 border-neon-green text-neon-green'
+            : 'bg-neon-red/10 border-neon-red text-neon-red'
+            }`}>
+            {wasmReady ? '● SYSTEM ONLINE' : '○ LOADING CORE...'}
           </div>
-        )}
-      </div>
+        </div>
 
-      {/* ========================================== */}
-      {/* DECRYPTION SECTION */}
-      {/* ========================================== */}
-      {encryptedBlob && (
-        <div style={{ border: "2px solid #2196F3", padding: "20px", borderRadius: "8px" }}>
-          <h2>🔓 Decrypt</h2>
+        {/* Encryption Section */}
+        <div className="bg-neon-green/5 border border-neon-green rounded-xl p-8 mb-10 shadow-lg shadow-neon-green/20">
+          <h2 className="text-neon-green text-2xl mb-6 tracking-widest flex items-center gap-3">
+            <span className="text-3xl">🔒</span> ENCRYPT
+          </h2>
 
-          <label>
-            <strong>Encrypted File:</strong><br />
+          <div className="mb-5">
+            <label className="block text-neon-green mb-2 text-sm tracking-wide">
+              ▸ SELECT FILE
+            </label>
             <input
               type="file"
-              onChange={async (e) => {
-                const file = e.target.files?.[0];
-                if (file) {
-                  const buffer = await file.arrayBuffer();
-                  setEncryptedBlob(new Uint8Array(buffer));
-                }
-              }}
+              onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
               disabled={!wasmReady}
-              style={{ marginTop: "5px", marginBottom: "20px" }}
+              className="w-full p-3 bg-black/50 border border-gray-600 rounded-md text-gray-200 cursor-pointer disabled:cursor-not-allowed file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:bg-neon-green/20 file:text-neon-green file:cursor-pointer hover:file:bg-neon-green/30"
             />
-          </label>
+          </div>
 
-          <br /><br />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mb-6">
+            <div>
+              <label className=" block text-neon-green mb-2 text-sm tracking-wide">
+                ▸ SYMMETRIC CIPHER
+              </label>
+              <select
+                value={encryptSymAlgo}
+                onChange={(e) => setEncryptSymAlgo(e.target.value)}
+                className="w-full p-3 bg-black/50 border border-gray-600 rounded-md text-gray-200 cursor-pointer focus:outline-none focus:border-neon-green"
+              >
+                <option value="ChaCha20">ChaCha20-Poly1305</option>
+                <option value="AES-GCM">AES-256-GCM</option>
+              </select>
+            </div>
 
-          <label>
-            <strong>Symmetric Algorithm (must match encryption):</strong><br />
-            <select
-              value={decryptSymAlgo}
-              onChange={(e) => setDecryptSymAlgo(e.target.value)}
-              style={{ padding: "5px", marginTop: "5px" }}
-            >
-              <option value="ChaCha20">ChaCha20-Poly1305</option>
-              <option value="AES-GCM">AES-256-GCM</option>
-            </select>
-          </label>
-
-          <br /><br />
-
-          <label>
-            <strong>Post-Quantum Algorithm (must match encryption):</strong><br />
-            <select
-              value={decryptPqcAlgo}
-              onChange={(e) => setDecryptPqcAlgo(e.target.value)}
-              style={{ padding: "5px", marginTop: "5px" }}
-            >
-              <option value="ML-KEM-768">ML-KEM-768</option>
-              <option value="ML-KEM-1024">ML-KEM-1024</option>
-            </select>
-          </label>
-
-          <br /><br />
+            <div>
+              <label className="block text-neon-green mb-2 text-sm tracking-wide">
+                ▸ QUANTUM ALGORITHM
+              </label>
+              <select
+                value={encryptPqcAlgo}
+                onChange={(e) => setEncryptPqcAlgo(e.target.value)}
+                className="w-full p-3 bg-black/50 border border-gray-600 rounded-md text-gray-200 cursor-pointer focus:outline-none focus:border-neon-green"
+              >
+                <option value="ML-KEM-768">ML-KEM-768 (Standard)</option>
+                <option value="ML-KEM-1024">ML-KEM-1024 (High Security)</option>
+              </select>
+            </div>
+          </div>
 
           <button
-            onClick={handleDecrypt}
-            style={{
-              padding: "10px 20px",
-              fontSize: "16px",
-              backgroundColor: "#2196F3",
-              color: "white",
-              border: "none",
-              borderRadius: "5px",
-              cursor: "pointer"
-            }}
+            onClick={encrypt}
+            disabled={!selectedFile || !wasmReady}
+            className={` w-full p-4 text-base font-bold tracking-widest rounded-lg uppercase transition-all ${selectedFile && wasmReady
+              ? 'bg-gradient-to-r from-neon-green to-neon-cyan text-black hover:shadow-lg hover:shadow-neon-green/50 cursor-pointer'
+              : 'bg-gray-800 text-gray-600 cursor-not-allowed'
+              }`}
           >
-            🔓 Decrypt File
+            {wasmReady ? '▸ ENCRYPT FILE' : '⏳ LOADING...'}
+          </button>
+
+          {encryptPrivateKey && (
+            <div className="mt-6 p-5 bg-neon-red/10 border border-neon-red rounded-lg shadow-lg shadow-neon-red/30">
+              <div className="text-neon-red font-bold mb-4 text-sm tracking-widest">
+                ⚠ PRIVATE KEY - STORE SECURELY
+              </div>
+              <pre className="text-xs break-all bg-black/70 p-4 rounded-md text-neon-green leading-relaxed max-h-36 overflow-auto border border-gray-800 scrollbar-custom">
+                {encryptPrivateKey}
+              </pre>
+              <button
+                onClick={() => copyToClipboard(encryptPrivateKey)}
+                className={`mt-4 px-5 py-2 rounded-md text-xs tracking-wide font-bold transition-all border ${copied
+                  ? 'bg-neon-green/20 border-neon-green text-neon-green'
+                  : 'bg-neon-red/20 border-neon-red text-neon-red hover:bg-neon-red/30'
+                  }`}
+              >
+                {copied ? '✓ COPIED' : '📋 COPY TO CLIPBOARD'}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Decryption Section */}
+        <div className="bg-neon-cyan/5 border border-neon-cyan rounded-xl p-8 shadow-lg shadow-neon-cyan/20">
+          <h2 className="text-neon-cyan text-2xl mb-6 tracking-widest flex items-center gap-3">
+            <span className="text-3xl">🔓</span> DECRYPT
+          </h2>
+
+          <div className="mb-5">
+            <label className="block text-neon-cyan mb-2 text-sm tracking-wide">
+              ▸ ENCRYPTED FILE
+            </label>
+            <input
+              type="file"
+              onChange={(e) => setDecryptFile(e.target.files?.[0] || null)}
+              disabled={!wasmReady}
+              className="w-full p-3 bg-black/50 border border-gray-600 rounded-md text-gray-200 cursor-pointer disabled:cursor-not-allowed file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:bg-neon-cyan/20 file:text-neon-cyan file:cursor-pointer hover:file:bg-neon-cyan/30"
+            />
+          </div>
+
+          <div className="mb-5">
+            <label className="block text-neon-cyan mb-2 text-sm tracking-wide">
+              ▸ PRIVATE KEY
+            </label>
+            <textarea
+              rows={4}
+              className="w-full font-mono text-xs p-4 bg-black/50 border border-gray-600 rounded-md text-neon-green resize-y focus:outline-none focus:border-neon-cyan scrollbar-custom"
+              value={decryptPrivateKey}
+              onChange={(e) => setDecryptPrivateKey(e.target.value)}
+              placeholder="Paste your private key here..."
+            />
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mb-6">
+            <div>
+              <label className="block text-neon-cyan mb-2 text-sm tracking-wide">
+                ▸ SYMMETRIC CIPHER
+              </label>
+              <select
+                value={decryptSymAlgo}
+                onChange={(e) => setDecryptSymAlgo(e.target.value)}
+                className="w-full p-3 bg-black/50 border border-gray-600 rounded-md text-gray-200 cursor-pointer focus:outline-none focus:border-neon-cyan"
+              >
+                <option value="ChaCha20">ChaCha20-Poly1305</option>
+                <option value="AES-GCM">AES-256-GCM</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-neon-cyan mb-2 text-sm tracking-wide">
+                ▸ QUANTUM ALGORITHM
+              </label>
+              <select
+                value={decryptPqcAlgo}
+                onChange={(e) => setDecryptPqcAlgo(e.target.value)}
+                className="w-full p-3 bg-black/50 border border-gray-600 rounded-md text-gray-200 cursor-pointer focus:outline-none focus:border-neon-cyan"
+              >
+                <option value="ML-KEM-768">ML-KEM-768</option>
+                <option value="ML-KEM-1024">ML-KEM-1024</option>
+              </select>
+            </div>
+          </div>
+
+          <button
+            onClick={fileDecrypt}
+            disabled={!decryptFile || !decryptPrivateKey || !wasmReady}
+            className={`w-full p-4 text-base font-bold tracking-widest rounded-lg uppercase transition-all ${decryptFile && decryptPrivateKey && wasmReady
+              ? 'bg-gradient-to-r from-neon-cyan to-neon-green text-black hover:shadow-lg hover:shadow-neon-cyan/50 cursor-pointer'
+              : 'bg-gray-800 text-gray-600 cursor-not-allowed'
+              }`}
+          >
+            ▸ DECRYPT FILE
           </button>
         </div>
-      )}
+
+        {/* Footer */}
+        <div className="text-center mt-12 pt-5 border-t border-gray-800 text-gray-600 text-xs tracking-wide">
+          QUANTUM-RESISTANT ENCRYPTION • ML-KEM • AES-256 • ChaCha20
+        </div>
+      </div>
     </div>
   );
 }

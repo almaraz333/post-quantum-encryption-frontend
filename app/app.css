@@ -5,6 +5,62 @@
     "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
 }
 
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+@theme {
+  /* Custom Colors - Neon Theme */
+  --color-neon-green: #00ff41;
+  --color-neon-cyan: #00d4ff;
+  --color-neon-red: #ff4100;
+  --color-dark-bg: #0a0a0a;
+  --color-dark-bg-secondary: #1a1a2e;
+  
+  /* Font Family */
+  --font-family-mono: "Courier New", monospace;
+}
+
+/* Custom scrollbar for hacker aesthetic */
+@layer utilities {
+  .scrollbar-custom::-webkit-scrollbar {
+    width: 8px;
+  }
+  
+  .scrollbar-custom::-webkit-scrollbar-track {
+    background: rgba(0, 0, 0, 0.5);
+    border-radius: 4px;
+  }
+  
+  .scrollbar-custom::-webkit-scrollbar-thumb {
+    background: #00ff41;
+    border-radius: 4px;
+  }
+  
+  .scrollbar-custom::-webkit-scrollbar-thumb:hover {
+    background: #00d4ff;
+  }
+}
+
+@layer utilities {
+  .scrollbar-custom::-webkit-scrollbar {
+    width: 8px;
+  }
+  
+  .scrollbar-custom::-webkit-scrollbar-track {
+    background: rgba(0, 0, 0, 0.5);
+    border-radius: 4px;
+  }
+  
+  .scrollbar-custom::-webkit-scrollbar-thumb {
+    background: #00ff41;
+    border-radius: 4px;
+  }
+  
+  .scrollbar-custom::-webkit-scrollbar-thumb:hover {
+    background: #00d4ff;
+  }
+}
+
 html,
 body {
   @apply bg-white dark:bg-gray-950;
